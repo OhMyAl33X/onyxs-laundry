@@ -1,0 +1,28 @@
+
+# Environment dan konfigurasi rahasia
+.env
+.env.*
+!.env.example
+
+# Konfigurasi lokal
+config/database.php
+
+# File sistem operasi
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# File editor
+.vscode/
+
+# File sementara dan backup
+*.log
+*.tmp
+*.bak
+*.sql~
+*.zip
+
+# Cache
+.cache/
+# File pengujian lokal
+public/test_connection.php
