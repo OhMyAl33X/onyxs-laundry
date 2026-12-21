@@ -1,30 +1,123 @@
 
 <?php
+
 $user = Auth::user();
 
-$namaPelanggan = htmlspecialchars(
-    $user['nama'] ?? 'Pelanggan',
-    ENT_QUOTES,
-    'UTF-8'
-);
+$escape = static function ($value): string {
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+};
 
-$csrfToken = htmlspecialchars(
-    $_SESSION['csrf_token'] ?? '',
-    ENT_QUOTES,
-    'UTF-8'
-);
+$namaAsli = $user['nama'] ?? 'Pelanggan';
+$namaPelanggan = $escape($namaAsli);
+$csrfToken = $escape($_SESSION['csrf_token'] ?? '');
+$currentPage = $_GET['page'] ?? 'dashboard-pelanggan';
+
+$services = [];
+$orders = [];
+$notifications = [];
+$complaints = [];
+
+try {
+
+    require_once __DIR__ . '/../../config/database.php';
+
+    require_once __DIR__ . '/../../app/Models/CustomerService.php';
+    require_once __DIR__ . '/../../app/Models/CustomerOrder.php';
+    require_once __DIR__ . '/../../app/Models/Notification.php';
+    require_once __DIR__ . '/../../app/Models/Complaint.php';
+
+    $idPelanggan = (string) ($user['id_pengguna'] ?? '');
+
+    if ($idPelanggan !== '') {
+
+        $services = array_slice(
+            CustomerService::getActiveServices($pdo),
+            0,
+            3
+        );
+
+        $orders = array_slice(
+            CustomerOrder::getAllByCustomer($pdo, $idPelanggan),
+            0,
+            1
+        );
+
+        $notifications = array_slice(
+            Notification::getAllByCustomer($pdo, $idPelanggan),
+            0,
+            2
+        );
+
+        $complaints = array_slice(
+            Complaint::getByCustomer($pdo, $idPelanggan),
+            0,
+            1
+        );
+    }
+
+} catch (Throwable $e) {
+
+    error_log('Gagal memuat dashboard pelanggan: ' . $e->getMessage());
+}
+
+$formatRupiah = static function ($angka): string {
+    return 'Rp ' . number_format((float) $angka, 0, ',', '.');
+};
+
+$formatTanggal = static function ($tanggal): string {
+
+    if (empty($tanggal)) {
+        return '-';
+    }
+
+    $timestamp = strtotime($tanggal);
+
+    return $timestamp === false
+        ? '-'
+        : date('d M Y, H:i', $timestamp);
+};
+
+$statusClass = static function ($status): string {
+
+    $status = strtolower(trim((string) $status));
+
+    if (in_array($status, ['siap diambil', 'diambil', 'selesai', 'ditangani'], true)) {
+        return 'status-success';
+    }
+
+    if (in_array($status, ['menunggu', 'diajukan', 'pending'], true)) {
+        return 'status-warning';
+    }
+
+    if (in_array($status, ['dicuci', 'dikeringkan', 'disetrika', 'diproses'], true)) {
+        return 'status-process';
+    }
+
+    if (in_array($status, ['ditolak', 'dibatalkan'], true)) {
+        return 'status-danger';
+    }
+
+    return 'status-neutral';
+};
+
+$inisial = strtoupper(substr((string) $namaAsli, 0, 1));
+
 ?>
 
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
+
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Dashboard Pelanggan - Onyx's Laundry</title>
 
     <link rel="stylesheet" href="assets/css/style.css">
 
     <style>
+
         :root {
             --navy: #101d3a;
             --navy-light: #1c3158;
@@ -56,20 +149,22 @@ $csrfToken = htmlspecialchars(
             top: 0;
             left: 0;
             bottom: 0;
-            width: var(--sidebar-small);
+            width: var(--sidebar-large);
+            height: 100vh;
             background: var(--navy);
             color: white;
             z-index: 1000;
             display: flex;
             flex-direction: column;
             padding: 20px 12px;
-            transition: width .3s ease;
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: auto;
             box-shadow: 5px 0 25px rgba(16, 29, 58, .08);
+            transition: width .3s ease;
         }
 
-        body.sidebar-expanded .sidebar {
-            width: var(--sidebar-large);
+        body.sidebar-collapsed .sidebar {
+            width: var(--sidebar-small);
         }
 
         .sidebar-brand {
@@ -77,6 +172,7 @@ $csrfToken = htmlspecialchars(
             align-items: center;
             gap: 14px;
             height: 48px;
+            min-height: 48px;
             margin-bottom: 38px;
             padding-left: 5px;
             white-space: nowrap;
@@ -97,15 +193,8 @@ $csrfToken = htmlspecialchars(
         }
 
         .brand-text {
-            opacity: 0;
-            visibility: hidden;
-            transition: opacity .2s ease;
             line-height: 1.3;
-        }
-
-        body.sidebar-expanded .brand-text {
-            opacity: 1;
-            visibility: visible;
+            transition: opacity .2s ease, visibility .2s ease;
         }
 
         .brand-text strong {
@@ -120,6 +209,14 @@ $csrfToken = htmlspecialchars(
             letter-spacing: 1.5px;
         }
 
+        body.sidebar-collapsed .brand-text,
+        body.sidebar-collapsed .sidebar-label,
+        body.sidebar-collapsed .menu-text,
+        body.sidebar-collapsed .toggle-text {
+            opacity: 0;
+            visibility: hidden;
+        }
+
         .sidebar-label {
             color: #8291ad;
             font-size: 10px;
@@ -128,12 +225,7 @@ $csrfToken = htmlspecialchars(
             padding: 0 10px;
             margin-bottom: 13px;
             white-space: nowrap;
-            opacity: 0;
-            transition: opacity .2s;
-        }
-
-        body.sidebar-expanded .sidebar-label {
-            opacity: 1;
+            transition: opacity .2s ease, visibility .2s ease;
         }
 
         .sidebar-menu {
@@ -152,8 +244,8 @@ $csrfToken = htmlspecialchars(
             color: #c1cce0;
             text-decoration: none;
             white-space: nowrap;
-            transition: .25s ease;
             position: relative;
+            transition: background .25s ease, color .25s ease;
         }
 
         .sidebar-link:hover,
@@ -188,14 +280,7 @@ $csrfToken = htmlspecialchars(
         .menu-text {
             font-size: 13px;
             font-weight: 600;
-            opacity: 0;
-            visibility: hidden;
-            transition: opacity .2s;
-        }
-
-        body.sidebar-expanded .menu-text {
-            opacity: 1;
-            visibility: visible;
+            transition: opacity .2s ease, visibility .2s ease;
         }
 
         .sidebar-bottom {
@@ -217,7 +302,6 @@ $csrfToken = htmlspecialchars(
             color: #c1cce0;
             cursor: pointer;
             text-align: left;
-            transition: .2s;
         }
 
         .sidebar-toggle:hover {
@@ -233,34 +317,29 @@ $csrfToken = htmlspecialchars(
         }
 
         .toggle-text {
-            opacity: 0;
-            visibility: hidden;
             white-space: nowrap;
             font-size: 13px;
-            transition: opacity .2s;
-        }
-
-        body.sidebar-expanded .toggle-text {
-            opacity: 1;
-            visibility: visible;
+            transition: opacity .2s ease, visibility .2s ease;
         }
 
         /* MAIN CONTENT */
 
         .main-content {
-            margin-left: var(--sidebar-small);
             min-height: 100vh;
+            margin-left: var(--sidebar-large);
             transition: margin-left .3s ease;
         }
 
-        body.sidebar-expanded .main-content {
-            margin-left: var(--sidebar-large);
+        body.sidebar-collapsed .main-content {
+            margin-left: var(--sidebar-small);
         }
+
+        /* TOPBAR */
 
         .topbar {
             height: 76px;
             padding: 0 35px;
-            background: rgba(255, 255, 255, .9);
+            background: rgba(255, 255, 255, .95);
             backdrop-filter: blur(12px);
             display: flex;
             align-items: center;
@@ -342,10 +421,12 @@ $csrfToken = htmlspecialchars(
             padding: 35px;
         }
 
+        /* WELCOME */
+
         .welcome-banner {
             position: relative;
             overflow: hidden;
-            min-height: 245px;
+            min-height: 220px;
             padding: 38px 42px;
             border-radius: 22px;
             background: linear-gradient(120deg, #101d3a, #243e6b);
@@ -396,261 +477,352 @@ $csrfToken = htmlspecialchars(
         }
 
         .welcome-decoration {
-            width: 170px;
-            height: 170px;
-            min-width: 170px;
+            width: 150px;
+            height: 150px;
+            min-width: 150px;
             border-radius: 50%;
             background: rgba(245, 197, 66, .12);
             border: 1px solid rgba(245, 197, 66, .2);
             display: flex;
             align-items: center;
             justify-content: center;
-            margin-right: 35px;
-            position: relative;
-            z-index: 2;
+            font-size: 68px;
         }
 
-        .welcome-decoration span {
-            font-size: 75px;
-            filter: drop-shadow(0 5px 10px rgba(0,0,0,.2));
-        }
+        /* PREVIEW SECTION */
 
-        .welcome-banner::before,
-        .welcome-banner::after {
-            content: "";
-            position: absolute;
-            border-radius: 50%;
-            border: 1px solid rgba(255,255,255,.07);
+        .preview-section {
+            margin-bottom: 28px;
+            background: white;
+            border: 1px solid #edf0f6;
+            border-radius: 17px;
+            padding: 25px;
+            box-shadow: 0 5px 20px rgba(16, 29, 58, .035);
+            animation: fadeUp .5s ease both;
         }
-
-        .welcome-banner::before {
-            width: 330px;
-            height: 330px;
-            right: -90px;
-            top: -160px;
-        }
-
-        .welcome-banner::after {
-            width: 220px;
-            height: 220px;
-            right: 80px;
-            bottom: -160px;
-        }
-
-        /* SECTION */
 
         .section-heading {
             display: flex;
-            justify-content: space-between;
-            align-items: end;
-            margin-bottom: 20px;
+            align-items: center;
             gap: 15px;
+            margin-bottom: 22px;
         }
 
-        .section-heading h2 {
-            color: var(--navy);
-            font-size: 21px;
-            margin: 0 0 6px;
-        }
-
-        .section-heading p {
-            color: var(--muted);
-            font-size: 13px;
-            margin: 0;
-        }
-
-        .menu-grid {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 20px;
-        }
-
-        .menu-card {
+        .section-title {
             display: flex;
-            align-items: flex-start;
-            gap: 18px;
-            background: white;
-            padding: 25px;
-            border: 1px solid #edf0f6;
-            border-radius: 17px;
-            text-decoration: none;
-            color: inherit;
-            min-height: 150px;
-            position: relative;
-            overflow: hidden;
-            transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
-            animation: fadeUp .6s ease both;
+            align-items: center;
+            gap: 13px;
         }
 
-        .menu-card:nth-child(2) {
-            animation-delay: .08s;
-        }
-
-        .menu-card:nth-child(3) {
-            animation-delay: .16s;
-        }
-
-        .menu-card:nth-child(4) {
-            animation-delay: .24s;
-        }
-
-        .menu-card:hover {
-            transform: translateY(-5px);
-            border-color: #f2d77f;
-            box-shadow: 0 13px 30px rgba(16, 29, 58, .08);
-        }
-
-        .menu-card::after {
-            content: "";
-            position: absolute;
-            width: 90px;
-            height: 90px;
-            border-radius: 50%;
-            background: #f8f9fc;
-            right: -35px;
-            bottom: -45px;
-            transition: .3s;
-        }
-
-        .menu-card:hover::after {
-            background: #fff5d4;
-            transform: scale(1.5);
-        }
-
-        .menu-card-icon {
-            width: 55px;
-            height: 55px;
-            min-width: 55px;
-            border-radius: 15px;
-            background: #fff5d4;
-            color: var(--navy);
+        .section-icon {
+            width: 45px;
+            height: 45px;
+            min-width: 45px;
+            border-radius: 13px;
+            background: #fff7dc;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 25px;
+            font-size: 22px;
         }
 
-        .menu-card:nth-child(2) .menu-card-icon {
-            background: #eaf0ff;
-        }
-
-        .menu-card:nth-child(3) .menu-card-icon {
-            background: #e8f7f1;
-        }
-
-        .menu-card:nth-child(4) .menu-card-icon {
-            background: #fff0ed;
-        }
-
-        .menu-card-content {
-            position: relative;
-            z-index: 1;
-            flex: 1;
-        }
-
-        .menu-card h3 {
+        .section-heading h2 {
+            margin: 0 0 6px;
             color: var(--navy);
-            font-size: 16px;
-            margin: 3px 0 9px;
+            font-size: 18px;
         }
 
-        .menu-card p {
+        .section-heading p {
+            margin: 0;
             color: var(--muted);
             font-size: 12px;
-            line-height: 1.7;
-            margin: 0 0 14px;
         }
 
-        .menu-card-action {
-            color: #b38a16;
-            font-size: 12px;
+        /* SERVICE */
+
+        .service-list {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 15px;
+        }
+
+        .service-item {
+            padding: 19px;
+            border: 1px solid #edf0f6;
+            border-radius: 13px;
+            background: #fbfcff;
+            transition: .2s;
+        }
+
+        .service-item:hover {
+            border-color: #e8d48a;
+            transform: translateY(-3px);
+        }
+
+        .service-item h3 {
+            margin: 0 0 10px;
+            color: var(--navy);
+            font-size: 14px;
+        }
+
+        .service-price {
+            color: #b28a16;
+            font-size: 15px;
             font-weight: bold;
         }
 
-        .menu-card-arrow {
-            position: absolute;
-            right: 22px;
-            top: 27px;
-            color: #b5bdca;
-            font-size: 19px;
-            transition: .2s;
-            z-index: 2;
+        .service-unit {
+            display: block;
+            color: var(--muted);
+            font-size: 11px;
+            margin-top: 6px;
         }
 
-        .menu-card:hover .menu-card-arrow {
-            color: var(--navy);
-            transform: translateX(4px);
+        /* ORDER AND COMPLAINT */
+
+        .preview-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            padding: 17px;
+            border: 1px solid #edf0f6;
+            border-radius: 13px;
+            background: #fbfcff;
         }
+
+        .preview-item-info {
+            min-width: 0;
+        }
+
+        .preview-item-info strong {
+            display: block;
+            color: var(--navy);
+            font-size: 14px;
+            margin-bottom: 7px;
+        }
+
+        .preview-item-info small {
+            display: block;
+            color: var(--muted);
+            font-size: 11px;
+            line-height: 1.7;
+        }
+
+        .preview-item-right {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 9px;
+        }
+
+        .preview-price {
+            color: var(--navy);
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        /* STATUS */
+
+        .status-badge {
+            display: inline-block;
+            padding: 7px 11px;
+            border-radius: 30px;
+            font-size: 10px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .status-success {
+            background: #e5f8ed;
+            color: #23834b;
+        }
+
+        .status-warning {
+            background: #fff5d9;
+            color: #a67a08;
+        }
+
+        .status-process {
+            background: #e7f0ff;
+            color: #3768b5;
+        }
+
+        .status-danger {
+            background: #ffe8e8;
+            color: #c44c4c;
+        }
+
+        .status-neutral {
+            background: #edf0f6;
+            color: #657187;
+        }
+
+        /* EMPTY STATE */
+
+        .empty-state {
+            padding: 27px 15px;
+            text-align: center;
+            background: #fbfcff;
+            border: 1px dashed #dce2ed;
+            border-radius: 13px;
+        }
+
+        .empty-state-icon {
+            display: block;
+            font-size: 30px;
+            margin-bottom: 10px;
+        }
+
+        .empty-state strong {
+            display: block;
+            color: var(--navy);
+            font-size: 13px;
+            margin-bottom: 6px;
+        }
+
+        .empty-state p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 11px;
+            line-height: 1.6;
+        }
+
+        /* DETAIL LINK */
+
+        .detail-link {
+            color: #b28a16;
+            font-size: 12px;
+            font-weight: bold;
+            text-decoration: none;
+        }
+
+        .detail-link:hover {
+            color: var(--navy);
+        }
+
+        /* NOTIFICATION */
+
+        .notification-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 13px;
+            padding: 15px;
+            border: 1px solid #edf0f6;
+            border-radius: 12px;
+            background: #fbfcff;
+        }
+
+        .notification-item + .notification-item {
+            margin-top: 10px;
+        }
+
+        .notification-icon {
+            width: 38px;
+            height: 38px;
+            min-width: 38px;
+            border-radius: 11px;
+            background: #fff7dc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+
+        .notification-content {
+            min-width: 0;
+        }
+
+        .notification-content p {
+            margin: 0 0 7px;
+            color: var(--text);
+            font-size: 12px;
+            line-height: 1.7;
+            overflow-wrap: anywhere;
+        }
+
+        .notification-content small {
+            color: var(--muted);
+            font-size: 10px;
+        }
+
+        /* COMPLAINT */
+
+        .complaint-content {
+            color: var(--text);
+            font-size: 12px;
+            line-height: 1.8;
+            margin: 10px 0;
+            overflow-wrap: anywhere;
+        }
+
+        /* FOOTER */
 
         .dashboard-footer {
             text-align: center;
-            padding: 35px 10px 20px;
-            color: #a0a9b9;
+            color: var(--muted);
             font-size: 11px;
+            padding: 15px 0 25px;
         }
-
-        .dashboard-footer strong {
-            color: var(--navy);
-        }
-
-        /* ANIMATION */
 
         @keyframes fadeUp {
             from {
                 opacity: 0;
                 transform: translateY(15px);
             }
+
             to {
                 opacity: 1;
                 transform: translateY(0);
             }
         }
 
-        /* MOBILE */
+        /* RESPONSIVE */
 
-        .sidebar-backdrop {
-            display: none;
-        }
-
-        @media (max-width: 700px) {
-            .sidebar {
-                width: 0;
-                padding: 20px 0;
-            }
-
-            body.sidebar-expanded .sidebar {
-                width: 250px;
-                padding: 20px 12px;
-            }
-
-            .main-content,
-            body.sidebar-expanded .main-content {
-                margin-left: 0;
-            }
-
-            .sidebar-backdrop {
-                position: fixed;
-                inset: 0;
-                background: rgba(10, 20, 40, .4);
-                z-index: 900;
-            }
-
-            body.sidebar-expanded .sidebar-backdrop {
-                display: block;
-            }
-
-            .topbar {
-                padding: 0 17px;
-                height: 68px;
-            }
+        @media (max-width: 900px) {
 
             .content-container {
-                padding: 22px 16px;
+                padding: 25px;
             }
 
             .welcome-banner {
-                padding: 28px 23px;
-                min-height: 210px;
+                padding: 30px;
+            }
+
+            .welcome-decoration {
+                width: 120px;
+                height: 120px;
+                min-width: 120px;
+                font-size: 50px;
+            }
+
+            .service-list {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 700px) {
+
+            .topbar {
+                height: 65px;
+                padding: 0 16px;
+            }
+
+            .topbar-left small {
+                font-size: 10px;
+            }
+
+            .topbar-left strong {
+                font-size: 13px;
+            }
+
+            .content-container {
+                padding: 20px 15px;
+            }
+
+            .welcome-banner {
+                min-height: auto;
+                padding: 27px 23px;
                 border-radius: 17px;
             }
 
@@ -659,21 +831,11 @@ $csrfToken = htmlspecialchars(
             }
 
             .welcome-banner h1 {
-                font-size: 26px;
+                font-size: 25px;
             }
 
             .welcome-banner p {
                 font-size: 12px;
-            }
-
-            .menu-grid {
-                grid-template-columns: 1fr;
-                gap: 13px;
-            }
-
-            .menu-card {
-                min-height: 135px;
-                padding: 20px;
             }
 
             .profile-info {
@@ -687,9 +849,67 @@ $csrfToken = htmlspecialchars(
             .logout-btn {
                 padding: 9px 11px;
             }
+
+            .preview-section {
+                padding: 18px;
+                margin-bottom: 18px;
+            }
+
+            .section-heading h2 {
+                font-size: 15px;
+            }
+
+            .section-heading p {
+                font-size: 10px;
+            }
+
+            .section-icon {
+                width: 39px;
+                height: 39px;
+                min-width: 39px;
+                font-size: 19px;
+            }
+
+            .service-list {
+                grid-template-columns: 1fr;
+            }
+
+            .preview-item {
+                align-items: flex-start;
+                padding: 13px;
+            }
+
+            .preview-item-info strong {
+                font-size: 12px;
+            }
+
+            .preview-item-right {
+                gap: 7px;
+            }
+
+            .status-badge {
+                font-size: 9px;
+                padding: 6px 8px;
+            }
+
+            .profile-area {
+                gap: 8px;
+            }
+        }
+
+        @media (max-width: 380px) {
+
+            .section-title {
+                gap: 8px;
+            }
+
+            .section-heading p {
+                max-width: 190px;
+            }
         }
 
         @media (prefers-reduced-motion: reduce) {
+
             *,
             *::before,
             *::after {
@@ -703,302 +923,557 @@ $csrfToken = htmlspecialchars(
             outline: 3px solid var(--yellow);
             outline-offset: 3px;
         }
+
     </style>
+
 </head>
 
 <body>
 
-<!-- SIDEBAR -->
-<aside class="sidebar" id="sidebar">
+    <!-- SIDEBAR -->
 
-    <div class="sidebar-brand">
-        <div class="brand-icon">O</div>
+    <aside class="sidebar" id="sidebar">
 
-        <div class="brand-text">
-            <strong>ONYX'S LAUNDRY</strong>
-            <small>LAUNDRY SERVICE</small>
+        <div class="sidebar-brand">
+
+            <div class="brand-icon">O</div>
+
+            <div class="brand-text">
+                <strong>ONYX'S LAUNDRY</strong>
+                <small>LAUNDRY SERVICE</small>
+            </div>
+
         </div>
-    </div>
 
-    <div class="sidebar-label">MENU UTAMA</div>
+        <div class="sidebar-label">
+            MENU UTAMA
+        </div>
 
-    <nav class="sidebar-menu">
+        <nav class="sidebar-menu">
 
-        <a href="index.php?page=customer-services"
-           class="sidebar-link active"
-           title="Pesan Laundry"
-           aria-label="Pesan Laundry">
+            <a
+                href="index.php?page=dashboard-pelanggan"
+                class="sidebar-link <?= $currentPage === 'dashboard-pelanggan' ? 'active' : '' ?>"
+                title="Dashboard"
+                aria-label="Dashboard"
+            >
+                <span class="menu-icon">🏠</span>
+                <span class="menu-text">Dashboard</span>
+            </a>
 
-            <span class="menu-icon">🧺</span>
-            <span class="menu-text">Pesan Laundry</span>
-        </a>
+            <a
+                href="index.php?page=customer-services"
+                class="sidebar-link <?= $currentPage === 'customer-services' ? 'active' : '' ?>"
+                title="Pesan Laundry"
+                aria-label="Pesan Laundry"
+            >
+                <span class="menu-icon">🧺</span>
+                <span class="menu-text">Pesan Laundry</span>
+            </a>
 
-        <a href="index.php?page=customer-orders"
-           class="sidebar-link"
-           title="Pesanan Saya"
-           aria-label="Pesanan Saya">
+            <a
+                href="index.php?page=customer-orders"
+                class="sidebar-link <?= $currentPage === 'customer-orders' ? 'active' : '' ?>"
+                title="Pesanan Saya"
+                aria-label="Pesanan Saya"
+            >
+                <span class="menu-icon">📦</span>
+                <span class="menu-text">Pesanan Saya</span>
+            </a>
 
-            <span class="menu-icon">📦</span>
-            <span class="menu-text">Pesanan Saya</span>
-        </a>
+            <a
+                href="index.php?page=customer-notifications"
+                class="sidebar-link <?= $currentPage === 'customer-notifications' ? 'active' : '' ?>"
+                title="Notifikasi"
+                aria-label="Notifikasi"
+            >
+                <span class="menu-icon">🔔</span>
+                <span class="menu-text">Notifikasi</span>
+            </a>
 
-        <a href="index.php?page=customer-notifications"
-           class="sidebar-link"
-           title="Notifikasi"
-           aria-label="Notifikasi">
+            <a
+                href="index.php?page=customer-complaints"
+                class="sidebar-link <?= $currentPage === 'customer-complaints' ? 'active' : '' ?>"
+                title="Komplain Saya"
+                aria-label="Komplain Saya"
+            >
+                <span class="menu-icon">💬</span>
+                <span class="menu-text">Komplain Saya</span>
+            </a>
 
-            <span class="menu-icon">🔔</span>
-            <span class="menu-text">Notifikasi</span>
-        </a>
+        </nav>
 
-        <a href="index.php?page=customer-complaints"
-           class="sidebar-link"
-           title="Komplain Saya"
-           aria-label="Komplain Saya">
+        <div class="sidebar-bottom">
 
-            <span class="menu-icon">💬</span>
-            <span class="menu-text">Komplain Saya</span>
-        </a>
-
-    </nav>
-
-    <div class="sidebar-bottom">
-
-        <button type="button"
+            <button
+                type="button"
                 class="sidebar-toggle"
                 id="sidebarToggle"
-                aria-expanded="false"
-                aria-controls="sidebar">
+                aria-expanded="true"
+                aria-controls="sidebar"
+            >
+                <span class="toggle-icon" id="toggleIcon">✕</span>
 
-            <span class="toggle-icon" id="toggleIcon">☰</span>
-            <span class="toggle-text">Perbesar Menu</span>
-        </button>
+                <span class="toggle-text" id="toggleText">
+                    Perkecil Menu
+                </span>
+            </button>
+
+        </div>
+
+    </aside>
+
+    <!-- MAIN CONTENT -->
+
+    <div class="main-content" id="mainContent">
+
+        <!-- TOPBAR -->
+
+        <header class="topbar">
+
+            <div class="topbar-left">
+
+                <small>Onyx's Laundry / Pelanggan</small>
+
+                <strong>Dashboard Pelanggan</strong>
+
+            </div>
+
+            <div class="profile-area">
+
+                <div class="profile-avatar">
+                    <?= $escape($inisial) ?>
+                </div>
+
+                <div class="profile-info">
+
+                    <strong><?= $namaPelanggan ?></strong>
+
+                    <small>Pelanggan</small>
+
+                </div>
+
+                <form
+                    action="index.php?page=logout"
+                    method="POST"
+                    class="logout-form"
+                >
+
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="<?= $csrfToken ?>"
+                    >
+
+                    <button type="submit" class="logout-btn">
+                        Keluar ↗
+                    </button>
+
+                </form>
+
+            </div>
+
+        </header>
+
+        <main class="content-container">
+
+            <!-- WELCOME -->
+
+            <section class="welcome-banner">
+
+                <div class="welcome-content">
+
+                    <span class="welcome-tag">
+                        CUSTOMER DASHBOARD
+                    </span>
+
+                    <h1>
+                        Halo, <span><?= $namaPelanggan ?></span>!
+                    </h1>
+
+                    <p>
+                        Selamat datang di Onyx's Laundry.
+                        Nikmati layanan laundry yang praktis dan mudah.
+                        Pesan layanan, pantau proses cucian, dan dapatkan
+                        informasi pesanan melalui dashboard ini.
+                    </p>
+
+                </div>
+
+                <div class="welcome-decoration">
+                    🧺
+                </div>
+
+            </section>
+
+            <!-- LAYANAN LAUNDRY -->
+
+            <section class="preview-section">
+
+                <div class="section-heading">
+
+                    <div class="section-title">
+
+                        <div class="section-icon">🧺</div>
+
+                        <div>
+                            <h2>Layanan Laundry</h2>
+                            <p>Beberapa layanan yang tersedia untukmu.</p>
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <?php if (!empty($services)): ?>
+
+                    <div class="service-list">
+
+                        <?php foreach ($services as $service): ?>
+
+                            <div class="service-item">
+
+                                <h3>
+                                    <?= $escape($service['nama']) ?>
+                                </h3>
+
+                                <div class="service-price">
+                                    <?= $formatRupiah($service['harga']) ?>
+                                </div>
+
+                                <span class="service-unit">
+                                    per <?= $escape($service['satuan']) ?>
+
+                                    <?php if (!empty($service['durasi_standar'])): ?>
+                                        · <?= $escape($service['durasi_standar']) ?>
+                                    <?php endif; ?>
+                                </span>
+
+                            </div>
+
+                        <?php endforeach; ?>
+
+                    </div>
+
+                <?php else: ?>
+
+                    <div class="empty-state">
+
+                        <span class="empty-state-icon">🧺</span>
+
+                        <strong>Belum ada layanan tersedia</strong>
+
+                        <p>
+                            Saat ini belum ada layanan laundry aktif.
+                        </p>
+
+                    </div>
+
+                <?php endif; ?>
+
+            </section>
+
+            <!-- PESANAN TERBARU -->
+
+            <section class="preview-section">
+
+                <div class="section-heading">
+
+                    <div class="section-title">
+
+                        <div class="section-icon">📦</div>
+
+                        <div>
+                            <h2>Pesanan Terbaru</h2>
+                            <p>Pantau perkembangan pesanan laundry-mu.</p>
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <?php if (!empty($orders)): ?>
+
+                    <?php foreach ($orders as $order): ?>
+
+                        <div class="preview-item">
+
+                            <div class="preview-item-info">
+
+                                <strong>
+                                    <?= $escape($order['kode_pesanan']) ?>
+                                </strong>
+
+                                <small>
+                                    Tanggal pesan:
+                                    <?= $formatTanggal($order['tanggal_pesan']) ?>
+                                </small>
+
+                                <small>
+                                    Estimasi selesai:
+                                    <?= $formatTanggal($order['estimasi_selesai']) ?>
+                                </small>
+
+                            </div>
+
+                            <div class="preview-item-right">
+
+                                <span class="status-badge <?= $statusClass($order['status']) ?>">
+                                    <?= $escape($order['status']) ?>
+                                </span>
+
+                                <span class="preview-price">
+                                    <?= $formatRupiah($order['total_biaya']) ?>
+                                </span>
+
+                                <a
+                                    href="index.php?page=customer-order-detail&id=<?= urlencode($order['id_pesanan']) ?>"
+                                    class="detail-link"
+                                >
+                                    Detail →
+                                </a>
+
+                            </div>
+
+                        </div>
+
+                    <?php endforeach; ?>
+
+                <?php else: ?>
+
+                    <div class="empty-state">
+
+                        <span class="empty-state-icon">📦</span>
+
+                        <strong>Belum ada pesanan</strong>
+
+                        <p>
+                            Kamu belum memiliki pesanan laundry.
+                            Silakan pilih layanan untuk mulai memesan.
+                        </p>
+
+                    </div>
+
+                <?php endif; ?>
+
+            </section>
+
+            <!-- NOTIFIKASI TERBARU -->
+
+            <section class="preview-section">
+
+                <div class="section-heading">
+
+                    <div class="section-title">
+
+                        <div class="section-icon">🔔</div>
+
+                        <div>
+                            <h2>Notifikasi Terbaru</h2>
+                            <p>Informasi terbaru mengenai pesananmu.</p>
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <?php if (!empty($notifications)): ?>
+
+                    <?php foreach ($notifications as $notification): ?>
+
+                        <div class="notification-item">
+
+                            <div class="notification-icon">
+                                🔔
+                            </div>
+
+                            <div class="notification-content">
+
+                                <p>
+                                    <?= $escape($notification['isi']) ?>
+                                </p>
+
+                                <small>
+
+                                    <?php if (!empty($notification['kode_pesanan'])): ?>
+
+                                        Pesanan:
+                                        <?= $escape($notification['kode_pesanan']) ?>
+                                        ·
+
+                                    <?php endif; ?>
+
+                                    <?= $formatTanggal(
+                                        $notification['waktu_notifikasi']
+                                        ?? $notification['waktu_kirim']
+                                    ) ?>
+
+                                </small>
+
+                            </div>
+
+                        </div>
+
+                    <?php endforeach; ?>
+
+                <?php else: ?>
+
+                    <div class="empty-state">
+
+                        <span class="empty-state-icon">🔔</span>
+
+                        <strong>Belum ada notifikasi</strong>
+
+                        <p>
+                            Notifikasi terbaru akan muncul di bagian ini.
+                        </p>
+
+                    </div>
+
+                <?php endif; ?>
+
+            </section>
+
+            <!-- KOMPLAIN TERBARU -->
+
+            <section class="preview-section">
+
+                <div class="section-heading">
+
+                    <div class="section-title">
+
+                        <div class="section-icon">💬</div>
+
+                        <div>
+                            <h2>Komplain Terbaru</h2>
+                            <p>Pantau penanganan keluhan yang kamu ajukan.</p>
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <?php if (!empty($complaints)): ?>
+
+                    <?php foreach ($complaints as $complaint): ?>
+
+                        <div class="preview-item">
+
+                            <div class="preview-item-info">
+
+                                <strong>
+                                    <?= $escape($complaint['kode_pesanan'] ?? 'Komplain Umum') ?>
+                                </strong>
+
+                                <div class="complaint-content">
+                                    <?= nl2br($escape($complaint['isi'])) ?>
+                                </div>
+
+                                <small>
+                                    Diajukan:
+                                    <?= $formatTanggal($complaint['waktu_pengajuan']) ?>
+                                </small>
+
+                            </div>
+
+                            <div class="preview-item-right">
+
+                                <span class="status-badge <?= $statusClass($complaint['status_penanganan']) ?>">
+                                    <?= $escape($complaint['status_penanganan']) ?>
+                                </span>
+
+                                <a
+                                    href="index.php?page=customer-complaint-detail&id=<?= urlencode($complaint['id_komplain']) ?>"
+                                    class="detail-link"
+                                >
+                                    Detail →
+                                </a>
+
+                            </div>
+
+                        </div>
+
+                    <?php endforeach; ?>
+
+                <?php else: ?>
+
+                    <div class="empty-state">
+
+                        <span class="empty-state-icon">💬</span>
+
+                        <strong>Belum ada komplain</strong>
+
+                        <p>
+                            Kamu belum pernah mengajukan komplain.
+                            Jika mengalami kendala, kamu bisa menyampaikannya
+                            melalui menu Komplain Saya.
+                        </p>
+
+                    </div>
+
+                <?php endif; ?>
+
+            </section>
+
+            <!-- FOOTER -->
+
+            <footer class="dashboard-footer">
+
+                © <?= date('Y') ?>
+                <strong>Onyx's Laundry</strong>.
+                Laundry lebih mudah, hidup lebih praktis.
+
+            </footer>
+
+        </main>
 
     </div>
 
-</aside>
+    <!-- SIDEBAR SCRIPT -->
 
-<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+    <script>
 
-<!-- MAIN CONTENT -->
-<div class="main-content">
+        const sidebarToggle = document.getElementById('sidebarToggle');
+        const toggleIcon = document.getElementById('toggleIcon');
+        const toggleText = document.getElementById('toggleText');
 
-    <!-- TOPBAR -->
-    <header class="topbar">
+        function updateSidebar() {
 
-        <div class="topbar-left">
-            <small>Onyx's Laundry / Pelanggan</small>
-            <strong>Dashboard Pelanggan</strong>
-        </div>
+            const isCollapsed = document.body.classList.contains(
+                'sidebar-collapsed'
+            );
 
-        <div class="profile-area">
+            sidebarToggle.setAttribute(
+                'aria-expanded',
+                String(!isCollapsed)
+            );
 
-            <div class="profile-avatar">
-                <?= strtoupper(substr($namaPelanggan, 0, 1)) ?>
-            </div>
+            if (isCollapsed) {
 
-            <div class="profile-info">
-                <strong><?= $namaPelanggan ?></strong>
-                <small>Pelanggan</small>
-            </div>
-
-            <form action="index.php?page=logout"
-                  method="POST"
-                  class="logout-form">
-
-                <input type="hidden"
-                       name="csrf_token"
-                       value="<?= $csrfToken ?>">
-
-                <button type="submit" class="logout-btn">
-                    Keluar ↗
-                </button>
-
-            </form>
-
-        </div>
-
-    </header>
-
-    <!-- DASHBOARD CONTENT -->
-    <main class="content-container">
-
-        <section class="welcome-banner">
-
-            <div class="welcome-content">
-
-                <span class="welcome-tag">
-                    CUSTOMER DASHBOARD
-                </span>
-
-                <h1>
-                    Halo, <span><?= $namaPelanggan ?></span>!
-                </h1>
-
-                <p>
-                    Selamat datang di Onyx's Laundry.
-                    Nikmati layanan laundry yang praktis dan mudah.
-                    Pesan layanan, pantau proses cucian, dan dapatkan
-                    informasi pesanan melalui dashboard ini.
-                </p>
-
-            </div>
-
-            <div class="welcome-decoration">
-                <span>🧺</span>
-            </div>
-
-        </section>
-
-        <section>
-
-            <div class="section-heading">
-                <div>
-                    <h2>Jelajahi Layanan</h2>
-                    <p>Pilih menu yang ingin kamu gunakan.</p>
-                </div>
-            </div>
-
-            <div class="menu-grid">
-
-                <!-- PESAN LAUNDRY -->
-                <a href="index.php?page=customer-services"
-                   class="menu-card">
-
-                    <div class="menu-card-icon">🧺</div>
-
-                    <div class="menu-card-content">
-                        <h3>Pesan Laundry</h3>
-
-                        <p>
-                            Lihat berbagai layanan laundry,
-                            pilihan paket, dan harga yang tersedia.
-                        </p>
-
-                        <span class="menu-card-action">
-                            Lihat Layanan →
-                        </span>
-                    </div>
-
-                    <span class="menu-card-arrow">↗</span>
-
-                </a>
-
-                <!-- PESANAN SAYA -->
-                <a href="index.php?page=customer-orders"
-                   class="menu-card">
-
-                    <div class="menu-card-icon">📦</div>
-
-                    <div class="menu-card-content">
-                        <h3>Pesanan Saya</h3>
-
-                        <p>
-                            Pantau pesanan laundry dan lihat
-                            perkembangan proses pencucian.
-                        </p>
-
-                        <span class="menu-card-action">
-                            Buka Pesanan →
-                        </span>
-                    </div>
-
-                    <span class="menu-card-arrow">↗</span>
-
-                </a>
-
-                <!-- NOTIFIKASI -->
-                <a href="index.php?page=customer-notifications"
-                   class="menu-card">
-
-                    <div class="menu-card-icon">🔔</div>
-
-                    <div class="menu-card-content">
-                        <h3>Notifikasi</h3>
-
-                        <p>
-                            Lihat pemberitahuan terbaru mengenai
-                            pesanan dan informasi laundry.
-                        </p>
-
-                        <span class="menu-card-action">
-                            Lihat Notifikasi →
-                        </span>
-                    </div>
-
-                    <span class="menu-card-arrow">↗</span>
-
-                </a>
-
-                <!-- KOMPLAIN -->
-                <a href="index.php?page=customer-complaints"
-                   class="menu-card">
-
-                    <div class="menu-card-icon">💬</div>
-
-                    <div class="menu-card-content">
-                        <h3>Komplain Saya</h3>
-
-                        <p>
-                            Sampaikan kendala atau keluhan
-                            dan pantau status penanganannya.
-                        </p>
-
-                        <span class="menu-card-action">
-                            Lihat Komplain →
-                        </span>
-                    </div>
-
-                    <span class="menu-card-arrow">↗</span>
-
-                </a>
-
-            </div>
-
-        </section>
-
-        <footer class="dashboard-footer">
-            © <?= date('Y') ?> <strong>Onyx's Laundry</strong>.
-            Laundry lebih mudah, hidup lebih praktis.
-        </footer>
-
-    </main>
-
-</div>
-
-<script>
-    const sidebarToggle = document.getElementById('sidebarToggle');
-    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
-    const toggleIcon = document.getElementById('toggleIcon');
-
-    function toggleSidebar() {
-        document.body.classList.toggle('sidebar-expanded');
-
-        const isExpanded = document.body.classList.contains('sidebar-expanded');
-
-        sidebarToggle.setAttribute('aria-expanded', isExpanded);
-        toggleIcon.textContent = isExpanded ? '✕' : '☰';
-    }
-
-    sidebarToggle.addEventListener('click', toggleSidebar);
-
-    sidebarBackdrop.addEventListener('click', function () {
-        document.body.classList.remove('sidebar-expanded');
-        sidebarToggle.setAttribute('aria-expanded', 'false');
-        toggleIcon.textContent = '☰';
-    });
-
-    // Tutup sidebar setelah memilih menu pada perangkat mobile.
-    document.querySelectorAll('.sidebar-link').forEach(function (link) {
-        link.addEventListener('click', function () {
-            if (window.innerWidth <= 700) {
-                document.body.classList.remove('sidebar-expanded');
-                sidebarToggle.setAttribute('aria-expanded', 'false');
                 toggleIcon.textContent = '☰';
+                toggleText.textContent = 'Perbesar Menu';
+
+            } else {
+
+                toggleIcon.textContent = '✕';
+                toggleText.textContent = 'Perkecil Menu';
+
             }
+        }
+
+        sidebarToggle.addEventListener('click', function () {
+
+            document.body.classList.toggle('sidebar-collapsed');
+
+            updateSidebar();
+
         });
-    });
-</script>
+
+        document.body.classList.remove('sidebar-collapsed');
+
+        updateSidebar();
+
+    </script>
 
 </body>
 </html>

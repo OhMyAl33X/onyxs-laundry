@@ -14,16 +14,17 @@ class Order
                 ps.total_biaya,
                 ps.status,
                 ps.status_bayar,
-                pg.nama AS nama_pelanggan
+                COALESCE(pg.nama, ps.nama_pelanggan) AS nama_pelanggan
             FROM pesanan ps
-            INNER JOIN pelanggan pl
+            LEFT JOIN pelanggan pl
                 ON ps.id_pelanggan = pl.id_pengguna
-            INNER JOIN pengguna pg
+            LEFT JOIN pengguna pg
                 ON pl.id_pengguna = pg.id_pengguna
             ORDER BY ps.tanggal_pesan DESC"
         );
 
         $query->execute();
+
         return $query->fetchAll();
     }
 
@@ -32,19 +33,20 @@ class Order
         $query = $pdo->prepare(
             "SELECT
                 ps.*,
-                pg.nama AS nama_pelanggan,
+                COALESCE(pg.nama, ps.nama_pelanggan) AS nama_pelanggan,
                 pl.no_kontak,
                 pl.alamat
             FROM pesanan ps
-            INNER JOIN pelanggan pl
+            LEFT JOIN pelanggan pl
                 ON ps.id_pelanggan = pl.id_pengguna
-            INNER JOIN pengguna pg
+            LEFT JOIN pengguna pg
                 ON pl.id_pengguna = pg.id_pengguna
             WHERE ps.id_pesanan = :id
             LIMIT 1"
         );
 
         $query->execute(['id' => $id]);
+
         $order = $query->fetch();
 
         return $order ?: null;
@@ -68,6 +70,7 @@ class Order
         );
 
         $query->execute(['id' => $id]);
+
         return $query->fetchAll();
     }
 
@@ -86,6 +89,7 @@ class Order
         );
 
         $query->execute();
+
         return $query->fetchAll();
     }
 
@@ -104,46 +108,120 @@ class Order
         );
 
         $query->execute();
+
         return $query->fetchAll();
     }
 
     public static function create(PDO $pdo, array $data): string
     {
-        if (
-            empty($data['id_pelanggan']) ||
-            empty($data['items']) ||
-            !is_array($data['items'])
-        ) {
+        $idPelanggan = trim(
+            (string) ($data['id_pelanggan'] ?? '')
+        );
+
+        $namaPelanggan = trim(
+            (string) ($data['nama_pelanggan'] ?? '')
+        );
+
+        $itemsData = $data['items'] ?? [];
+
+        /*
+         * Jika id_pelanggan tersedia,
+         * berarti pesanan berasal dari akun pelanggan.
+         */
+        if ($idPelanggan !== '') {
+            $queryCustomer = $pdo->prepare(
+                "SELECT
+                    pg.id_pengguna,
+                    pg.nama
+                FROM pengguna pg
+                INNER JOIN pelanggan pl
+                    ON pg.id_pengguna = pl.id_pengguna
+                WHERE pg.id_pengguna = :id
+                  AND pg.peran = 'pelanggan'
+                LIMIT 1"
+            );
+
+            $queryCustomer->execute([
+                'id' => $idPelanggan
+            ]);
+
+            $customer = $queryCustomer->fetch();
+
+            if (!$customer) {
+                throw new InvalidArgumentException(
+                    'Data pelanggan tidak ditemukan.'
+                );
+            }
+
+            $namaPelanggan = $customer['nama'];
+
+        } else {
+            /*
+             * Jika tidak ada id pelanggan,
+             * gunakan nama manual untuk pesanan offline.
+             */
+            $idPelanggan = null;
+
+            if (
+                $namaPelanggan === '' ||
+                mb_strlen($namaPelanggan) > 100
+            ) {
+                throw new InvalidArgumentException(
+                    'Nama pelanggan wajib diisi dan maksimal 100 karakter.'
+                );
+            }
+        }
+
+        if (!is_array($itemsData) || empty($itemsData)) {
             throw new InvalidArgumentException(
-                'Data pelanggan dan layanan wajib diisi.'
+                'Pesanan harus memiliki minimal satu layanan.'
             );
         }
 
         $items = [];
         $totalBiaya = 0;
 
-        foreach ($data['items'] as $item) {
-            $idLayanan = trim((string) ($item['id_layanan'] ?? ''));
+        foreach ($itemsData as $item) {
+            if (!is_array($item)) {
+                throw new InvalidArgumentException(
+                    'Format detail layanan tidak valid.'
+                );
+            }
+
+            $idLayanan = trim(
+                (string) ($item['id_layanan'] ?? '')
+            );
+
             $jumlah = filter_var(
                 $item['jumlah'] ?? null,
                 FILTER_VALIDATE_FLOAT
             );
 
-            if ($idLayanan === '' || $jumlah === false || $jumlah <= 0) {
+            if (
+                $idLayanan === '' ||
+                $jumlah === false ||
+                $jumlah <= 0
+            ) {
                 throw new InvalidArgumentException(
                     'Data layanan atau jumlah tidak valid.'
                 );
             }
 
             $queryService = $pdo->prepare(
-                "SELECT id_layanan, harga, satuan
-                 FROM layanan
-                 WHERE id_layanan = :id
-                   AND aktif = 1
-                 LIMIT 1"
+                "SELECT
+                    id_layanan,
+                    harga,
+                    satuan
+                FROM layanan
+                WHERE id_layanan = :id
+                  AND aktif = 1
+                LIMIT 1"
             );
 
-            $queryService->execute(['id' => $idLayanan]);
+            $queryService->execute([
+                'id' => $idLayanan
+            ]);
+
             $service = $queryService->fetch();
 
             if (!$service) {
@@ -166,29 +244,6 @@ class Order
             $totalBiaya += $subtotal;
         }
 
-        if (empty($items)) {
-            throw new InvalidArgumentException(
-                'Pesanan harus memiliki minimal satu layanan.'
-            );
-        }
-
-        $queryCustomer = $pdo->prepare(
-            "SELECT id_pengguna
-             FROM pelanggan
-             WHERE id_pengguna = :id
-             LIMIT 1"
-        );
-
-        $queryCustomer->execute([
-            'id' => $data['id_pelanggan']
-        ]);
-
-        if (!$queryCustomer->fetch()) {
-            throw new InvalidArgumentException(
-                'Pelanggan tidak ditemukan.'
-            );
-        }
-
         $pdo->beginTransaction();
 
         try {
@@ -203,6 +258,7 @@ class Order
                     id_pesanan,
                     kode_pesanan,
                     id_pelanggan,
+                    nama_pelanggan,
                     tanggal_pesan,
                     estimasi_selesai,
                     total_biaya,
@@ -212,6 +268,7 @@ class Order
                     :id_pesanan,
                     :kode_pesanan,
                     :id_pelanggan,
+                    :nama_pelanggan,
                     NOW(),
                     NULL,
                     :total_biaya,
@@ -223,7 +280,8 @@ class Order
             $queryOrder->execute([
                 'id_pesanan' => $idPesanan,
                 'kode_pesanan' => $kodePesanan,
-                'id_pelanggan' => $data['id_pelanggan'],
+                'id_pelanggan' => $idPelanggan,
+                'nama_pelanggan' => $namaPelanggan,
                 'total_biaya' => $totalBiaya
             ]);
 

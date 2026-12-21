@@ -7,271 +7,415 @@ function e(mixed $value): string
 {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 }
+
+$namaPelanggan = $order['nama_pelanggan'] ?? '-';
+$noKontak = $order['no_kontak'] ?? '-';
+$alamat = $order['alamat'] ?? '-';
 ?>
 
 <style>
-.order-detail-container {
-    max-width: 1000px;
-    padding: 25px;
+.order-detail-page {
+    width: 100%;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 30px 24px 45px;
     color: #172554;
+}
+
+.order-detail-heading {
+    margin-bottom: 24px;
+}
+
+.order-detail-heading h2 {
+    margin: 0 0 7px;
+    font-size: 25px;
+    font-weight: 700;
+    color: #101d3a;
+}
+
+.order-detail-heading p {
+    margin: 0;
+    color: #64748b;
+    font-size: 14px;
 }
 
 .order-detail-card {
-    background: white;
-    padding: 25px;
-    border-radius: 12px;
-    box-shadow: 0 3px 12px rgba(0,0,0,0.06);
-    margin-top: 20px;
+    background: #fff;
+    border: 1px solid #e8edf5;
+    border-radius: 16px;
+    padding: 30px;
+    box-shadow: 0 8px 30px rgba(15, 23, 42, .07);
 }
 
-.order-detail-grid {
+.order-section {
+    margin-bottom: 30px;
+}
+
+.order-section:last-child {
+    margin-bottom: 0;
+}
+
+.order-section-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 18px;
+    padding-bottom: 13px;
+    border-bottom: 1px solid #edf0f5;
+    font-size: 17px;
+    font-weight: 700;
+    color: #172554;
+}
+
+.order-section-title::before {
+    content: "";
+    width: 4px;
+    height: 20px;
+    background: #f5c542;
+    border-radius: 5px;
+}
+
+.order-info-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
+    gap: 14px;
 }
 
-.order-detail-item {
-    padding: 12px;
+.order-info-item {
+    padding: 16px 18px;
     background: #f8fafc;
-    border-radius: 8px;
+    border: 1px solid #eef1f6;
+    border-radius: 10px;
+    min-width: 0;
 }
 
-.order-detail-item small {
+.order-info-item small {
     display: block;
     color: #64748b;
-    margin-bottom: 6px;
+    font-size: 12px;
+    margin-bottom: 8px;
 }
 
-.order-detail-item strong {
+.order-info-item strong {
+    display: block;
+    color: #172554;
+    font-size: 14px;
+    font-weight: 600;
     overflow-wrap: anywhere;
 }
 
-.order-detail-table-wrapper {
-    overflow-x: auto;
-}
-
-.order-detail-table {
-    width: 100%;
-    border-collapse: collapse;
-    min-width: 600px;
-    margin-top: 15px;
-}
-
-.order-detail-table th,
-.order-detail-table td {
-    padding: 13px;
-    border-bottom: 1px solid #e5e7eb;
-    text-align: left;
-}
-
-.order-detail-table th {
-    background: #172554;
-    color: white;
-}
-
-.order-detail-total {
-    text-align: right;
-    font-size: 20px;
+.order-status {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
     font-weight: 700;
-    margin-top: 20px;
-}
-
-.order-detail-status {
-    display: inline-block;
-    padding: 6px 12px;
-    border-radius: 20px;
     background: #e0e7ff;
-    color: #1e3a8a;
-    font-weight: 600;
-    font-size: 13px;
+    color: #3730a3;
 }
 
-.order-detail-payment {
-    display: inline-block;
+.order-payment {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
     padding: 6px 12px;
     border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
     background: #fef3c7;
     color: #92400e;
+}
+
+.order-info-full {
+    grid-column: 1 / -1;
+}
+
+.order-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #edf0f5;
+    border-radius: 10px;
+}
+
+.order-table {
+    width: 100%;
+    min-width: 650px;
+    border-collapse: collapse;
+}
+
+.order-table th {
+    padding: 14px 16px;
+    background: #101d3a;
+    color: #fff;
+    text-align: left;
+    font-size: 12px;
     font-weight: 600;
+    white-space: nowrap;
+}
+
+.order-table td {
+    padding: 15px 16px;
+    border-bottom: 1px solid #edf0f5;
+    color: #334155;
     font-size: 13px;
 }
 
-.order-detail-back {
-    display: inline-block;
-    margin-top: 20px;
-    padding: 11px 18px;
-    background: #facc15;
-    color: #172554;
-    text-decoration: none;
-    border-radius: 7px;
-    font-weight: 600;
+.order-table tbody tr:last-child td {
+    border-bottom: none;
 }
 
-.order-detail-empty {
-    padding: 20px;
+.order-table tbody tr:hover {
+    background: #f8fafc;
+}
+
+.order-table-empty {
     text-align: center;
-    color: #64748b;
+    color: #94a3b8 !important;
+    padding: 25px !important;
 }
 
-@media (max-width: 600px) {
-    .order-detail-grid {
+.order-total {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 15px;
+    margin-top: 20px;
+    padding: 18px 20px;
+    background: #f8fafc;
+    border-radius: 10px;
+}
+
+.order-total span {
+    color: #64748b;
+    font-size: 14px;
+}
+
+.order-total strong {
+    color: #101d3a;
+    font-size: 21px;
+    font-weight: 800;
+}
+
+.order-detail-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 22px;
+}
+
+.order-back-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 19px;
+    background: #101d3a;
+    color: white;
+    text-decoration: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    transition: .2s;
+}
+
+.order-back-button:hover {
+    background: #24375e;
+    color: white;
+    transform: translateY(-1px);
+}
+
+@media (max-width: 700px) {
+    .order-detail-page {
+        padding: 20px 14px 30px;
+    }
+
+    .order-detail-card {
+        padding: 20px 16px;
+    }
+
+    .order-info-grid {
         grid-template-columns: 1fr;
+    }
+
+    .order-info-full {
+        grid-column: auto;
+    }
+
+    .order-total {
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 5px;
     }
 }
 </style>
 
-<div class="order-detail-container">
+<div class="order-detail-page">
 
-    <h2>Detail Pesanan</h2>
-    <p>Informasi lengkap transaksi laundry.</p>
+    <div class="order-detail-heading">
+        <h2>Detail Pesanan</h2>
+        <p>Informasi lengkap transaksi laundry.</p>
+    </div>
 
     <div class="order-detail-card">
 
-        <h3>Informasi Pesanan</h3>
+        <section class="order-section">
 
-        <div class="order-detail-grid">
+            <h3 class="order-section-title">Informasi Pesanan</h3>
 
-            <div class="order-detail-item">
-                <small>Kode Pesanan</small>
-                <strong><?= e($order['kode_pesanan']) ?></strong>
+            <div class="order-info-grid">
+
+                <div class="order-info-item">
+                    <small>Kode Pesanan</small>
+                    <strong><?= e($order['kode_pesanan'] ?? '-') ?></strong>
+                </div>
+
+                <div class="order-info-item">
+                    <small>Tanggal Pesan</small>
+                    <strong>
+                        <?= !empty($order['tanggal_pesan'])
+                            ? e(date('d-m-Y H:i', strtotime($order['tanggal_pesan'])))
+                            : '-' ?>
+                    </strong>
+                </div>
+
+                <div class="order-info-item">
+                    <small>Estimasi Selesai</small>
+                    <strong>
+                        <?= !empty($order['estimasi_selesai'])
+                            ? e(date('d-m-Y H:i', strtotime($order['estimasi_selesai'])))
+                            : 'Belum ditentukan' ?>
+                    </strong>
+                </div>
+
+                <div class="order-info-item">
+                    <small>Status Pengerjaan</small>
+                    <span class="order-status">
+                        <?= e($order['status'] ?? '-') ?>
+                    </span>
+                </div>
+
+                <div class="order-info-item">
+                    <small>Status Pembayaran</small>
+                    <span class="order-payment">
+                        <?= e($order['status_bayar'] ?? '-') ?>
+                    </span>
+                </div>
+
             </div>
 
-            <div class="order-detail-item">
-                <small>Tanggal Pesan</small>
-                <strong>
-                    <?= e(date('d-m-Y H:i', strtotime($order['tanggal_pesan']))) ?>
-                </strong>
+        </section>
+
+        <section class="order-section">
+
+            <h3 class="order-section-title">Informasi Pelanggan</h3>
+
+            <div class="order-info-grid">
+
+                <div class="order-info-item">
+                    <small>Nama Pelanggan</small>
+                    <strong><?= e($namaPelanggan) ?></strong>
+                </div>
+
+                <div class="order-info-item">
+                    <small>Nomor Kontak</small>
+                    <strong><?= e($noKontak) ?></strong>
+                </div>
+
+                <div class="order-info-item order-info-full">
+                    <small>Alamat</small>
+                    <strong><?= e($alamat) ?></strong>
+                </div>
+
             </div>
 
-            <div class="order-detail-item">
-                <small>Estimasi Selesai</small>
-                <strong>
-                    <?= $order['estimasi_selesai']
-                        ? e(date('d-m-Y H:i', strtotime($order['estimasi_selesai'])))
-                        : 'Belum ditentukan' ?>
-                </strong>
-            </div>
+        </section>
 
-            <div class="order-detail-item">
-                <small>Status Pengerjaan</small>
-                <span class="order-detail-status">
-                    <?= e($order['status']) ?>
-                </span>
-            </div>
+        <section class="order-section">
 
-            <div class="order-detail-item">
-                <small>Status Pembayaran</small>
-                <span class="order-detail-payment">
-                    <?= e($order['status_bayar']) ?>
-                </span>
-            </div>
+            <h3 class="order-section-title">Rincian Layanan</h3>
 
-        </div>
+            <div class="order-table-wrapper">
 
-        <h3 style="margin-top: 30px;">Informasi Pelanggan</h3>
-
-        <div class="order-detail-grid">
-
-            <div class="order-detail-item">
-                <small>Nama Pelanggan</small>
-                <strong><?= e($order['nama_pelanggan']) ?></strong>
-            </div>
-
-            <div class="order-detail-item">
-                <small>Nomor Kontak</small>
-                <strong><?= e($order['no_kontak']) ?></strong>
-            </div>
-
-            <div class="order-detail-item" style="grid-column: 1 / -1;">
-                <small>Alamat</small>
-                <strong><?= e($order['alamat'] ?? '-') ?></strong>
-            </div>
-
-        </div>
-
-        <h3 style="margin-top: 30px;">Rincian Layanan</h3>
-
-        <div class="order-detail-table-wrapper">
-
-            <table class="order-detail-table">
-
-                <thead>
-                    <tr>
-                        <th>No.</th>
-                        <th>Nama Layanan</th>
-                        <th>Jumlah</th>
-                        <th>Harga</th>
-                        <th>Subtotal</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-
-                    <?php if (empty($details)): ?>
-
+                <table class="order-table">
+                    <thead>
                         <tr>
-                            <td colspan="5" class="order-detail-empty">
-                                Belum ada rincian layanan.
-                            </td>
+                            <th>No.</th>
+                            <th>Nama Layanan</th>
+                            <th>Jumlah</th>
+                            <th>Harga</th>
+                            <th>Subtotal</th>
                         </tr>
+                    </thead>
 
-                    <?php else: ?>
+                    <tbody>
 
-                        <?php foreach ($details as $index => $item): ?>
+                        <?php if (empty($details)): ?>
 
                             <tr>
-                                <td><?= $index + 1 ?></td>
-
-                                <td><?= e($item['nama_layanan']) ?></td>
-
-                                <td>
-                                    <?= e($item['jumlah']) ?>
-                                    <?= e($item['satuan']) ?>
-                                </td>
-
-                                <td>
-                                    Rp <?= number_format(
-                                        (float) $item['harga_saat_pesan'],
-                                        0,
-                                        ',',
-                                        '.'
-                                    ) ?>
-                                </td>
-
-                                <td>
-                                    Rp <?= number_format(
-                                        (float) $item['subtotal'],
-                                        0,
-                                        ',',
-                                        '.'
-                                    ) ?>
+                                <td colspan="5" class="order-table-empty">
+                                    Belum ada rincian layanan.
                                 </td>
                             </tr>
 
-                        <?php endforeach; ?>
+                        <?php else: ?>
 
-                    <?php endif; ?>
+                            <?php foreach ($details as $index => $item): ?>
 
-                </tbody>
+                                <tr>
+                                    <td><?= $index + 1 ?></td>
+                                    <td><?= e($item['nama_layanan']) ?></td>
+                                    <td>
+                                        <?= e($item['jumlah']) ?>
+                                        <?= e($item['satuan']) ?>
+                                    </td>
+                                    <td>
+                                        Rp <?= number_format(
+                                            (float) $item['harga_saat_pesan'],
+                                            0,
+                                            ',',
+                                            '.'
+                                        ) ?>
+                                    </td>
+                                    <td>
+                                        Rp <?= number_format(
+                                            (float) $item['subtotal'],
+                                            0,
+                                            ',',
+                                            '.'
+                                        ) ?>
+                                    </td>
+                                </tr>
 
-            </table>
+                            <?php endforeach; ?>
 
-        </div>
+                        <?php endif; ?>
 
-        <div class="order-detail-total">
-            Total Biaya:
-            Rp <?= number_format(
-                (float) $order['total_biaya'],
-                0,
-                ',',
-                '.'
-            ) ?>
-        </div>
+                    </tbody>
+                </table>
+
+            </div>
+
+            <div class="order-total">
+                <span>Total Biaya</span>
+                <strong>
+                    Rp <?= number_format(
+                        (float) ($order['total_biaya'] ?? 0),
+                        0,
+                        ',',
+                        '.'
+                    ) ?>
+                </strong>
+            </div>
+
+        </section>
 
     </div>
 
-    <a href="index.php?page=admin-orders" class="order-detail-back">
-        Kembali ke Daftar Pesanan
-    </a>
+    <div class="order-detail-actions">
+        <a href="index.php?page=admin-orders" class="order-back-button">
+            Kembali ke Daftar Pesanan
+        </a>
+    </div>
 
 </div>

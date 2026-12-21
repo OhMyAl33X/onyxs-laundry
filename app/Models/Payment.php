@@ -5,6 +5,7 @@ class Payment
 {
     /**
      * Mengambil daftar pesanan beserta total pembayaran.
+     * Mendukung pesanan online dan offline.
      */
     public static function getAllOrders(PDO $pdo): array
     {
@@ -16,7 +17,11 @@ class Payment
                 ps.total_biaya,
                 ps.status,
                 ps.status_bayar,
-                pg.nama AS nama_pelanggan,
+                COALESCE(
+                    pg.nama,
+                    ps.nama_pelanggan,
+                    'Pelanggan'
+                ) AS nama_pelanggan,
                 COALESCE(SUM(
                     CASE
                         WHEN pb.status = 'Berhasil'
@@ -25,9 +30,9 @@ class Payment
                     END
                 ), 0) AS total_dibayar
             FROM pesanan ps
-            INNER JOIN pelanggan pl
+            LEFT JOIN pelanggan pl
                 ON ps.id_pelanggan = pl.id_pengguna
-            INNER JOIN pengguna pg
+            LEFT JOIN pengguna pg
                 ON pl.id_pengguna = pg.id_pengguna
             LEFT JOIN pembayaran pb
                 ON ps.id_pesanan = pb.id_pesanan
@@ -38,7 +43,8 @@ class Payment
                 ps.total_biaya,
                 ps.status,
                 ps.status_bayar,
-                pg.nama
+                pg.nama,
+                ps.nama_pelanggan
             ORDER BY ps.tanggal_pesan DESC"
         );
 
@@ -49,6 +55,7 @@ class Payment
 
     /**
      * Mencari pesanan berdasarkan kode pesanan.
+     * Tetap dipertahankan untuk kompatibilitas.
      */
     public static function getOrderByCode(
         PDO $pdo,
@@ -62,11 +69,15 @@ class Payment
                 ps.total_biaya,
                 ps.status,
                 ps.status_bayar,
-                pg.nama AS nama_pelanggan
+                COALESCE(
+                    pg.nama,
+                    ps.nama_pelanggan,
+                    'Pelanggan'
+                ) AS nama_pelanggan
             FROM pesanan ps
-            INNER JOIN pelanggan pl
+            LEFT JOIN pelanggan pl
                 ON ps.id_pelanggan = pl.id_pengguna
-            INNER JOIN pengguna pg
+            LEFT JOIN pengguna pg
                 ON pl.id_pengguna = pg.id_pengguna
             WHERE ps.kode_pesanan = :kode_pesanan
             LIMIT 1"
@@ -74,6 +85,91 @@ class Payment
 
         $query->execute([
             'kode_pesanan' => $kodePesanan
+        ]);
+
+        $order = $query->fetch();
+
+        return $order ?: null;
+    }
+
+    /**
+     * Mencari pesanan berdasarkan nama pelanggan.
+     * Mendukung pelanggan online dan offline.
+     */
+    public static function searchOrdersByCustomer(
+        PDO $pdo,
+        string $namaPelanggan
+    ): array {
+        $query = $pdo->prepare(
+            "SELECT
+                ps.id_pesanan,
+                ps.kode_pesanan,
+                ps.tanggal_pesan,
+                ps.total_biaya,
+                ps.status,
+                ps.status_bayar,
+                COALESCE(
+                    pg.nama,
+                    ps.nama_pelanggan,
+                    'Pelanggan'
+                ) AS nama_pelanggan,
+                COALESCE((
+                    SELECT SUM(pb.nominal)
+                    FROM pembayaran pb
+                    WHERE pb.id_pesanan = ps.id_pesanan
+                      AND pb.status = 'Berhasil'
+                ), 0) AS total_dibayar
+            FROM pesanan ps
+            LEFT JOIN pelanggan pl
+                ON ps.id_pelanggan = pl.id_pengguna
+            LEFT JOIN pengguna pg
+                ON pl.id_pengguna = pg.id_pengguna
+            WHERE COALESCE(
+                pg.nama,
+                ps.nama_pelanggan,
+                'Pelanggan'
+            ) LIKE :nama_pelanggan
+            ORDER BY ps.tanggal_pesan DESC"
+        );
+
+        $query->execute([
+            'nama_pelanggan' => '%' . $namaPelanggan . '%'
+        ]);
+
+        return $query->fetchAll();
+    }
+
+    /**
+     * Mengambil detail pesanan berdasarkan ID.
+     */
+    public static function getOrderById(
+        PDO $pdo,
+        string $idPesanan
+    ): ?array {
+        $query = $pdo->prepare(
+            "SELECT
+                ps.id_pesanan,
+                ps.kode_pesanan,
+                ps.tanggal_pesan,
+                ps.total_biaya,
+                ps.status,
+                ps.status_bayar,
+                COALESCE(
+                    pg.nama,
+                    ps.nama_pelanggan,
+                    'Pelanggan'
+                ) AS nama_pelanggan
+            FROM pesanan ps
+            LEFT JOIN pelanggan pl
+                ON ps.id_pelanggan = pl.id_pengguna
+            LEFT JOIN pengguna pg
+                ON pl.id_pengguna = pg.id_pengguna
+            WHERE ps.id_pesanan = :id_pesanan
+            LIMIT 1"
+        );
+
+        $query->execute([
+            'id_pesanan' => $idPesanan
         ]);
 
         $order = $query->fetch();
@@ -227,7 +323,7 @@ class Payment
         }
     }
 
-        /**
+    /**
      * Mengambil kode pesanan berdasarkan ID pesanan.
      */
     public static function getOrderCodeById(

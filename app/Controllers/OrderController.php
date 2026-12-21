@@ -14,7 +14,6 @@ class OrderController
 
     public static function create(PDO $pdo): void
     {
-        $customers = Order::getCustomers($pdo);
         $services = Order::getServices($pdo);
 
         require __DIR__ . '/../../views/admin/orders/create.php';
@@ -37,7 +36,7 @@ class OrderController
             exit('Token keamanan tidak valid. Silakan muat ulang halaman.');
         }
 
-        $idPelanggan = trim($_POST['id_pelanggan'] ?? '');
+        $namaPelanggan = trim($_POST['nama_pelanggan'] ?? '');
         $items = $_POST['items'] ?? [];
 
         if (!is_array($items)) {
@@ -48,7 +47,7 @@ class OrderController
 
         try {
             $idPesanan = Order::create($pdo, [
-                'id_pelanggan' => $idPelanggan,
+                'nama_pelanggan' => $namaPelanggan,
                 'items' => $items
             ]);
 

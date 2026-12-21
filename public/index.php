@@ -23,7 +23,10 @@ if (!is_string($page)) {
     exit('Permintaan halaman tidak valid.');
 }
 
-// Memproses logout menggunakan POST dan CSRF
+// ==========================================
+// LOGOUT
+// ==========================================
+
 if ($page === 'logout') {
 
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -46,7 +49,10 @@ if ($page === 'logout') {
     AuthController::logout();
 }
 
-// Memproses login
+// ==========================================
+// LOGIN
+// ==========================================
+
 if ($page === 'login' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
     require_once __DIR__ . '/../config/database.php';
@@ -55,7 +61,10 @@ if ($page === 'login' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     AuthController::login($pdo);
 }
 
-// Daftar halaman manajemen layanan admin
+// ==========================================
+// MANAJEMEN LAYANAN ADMIN
+// ==========================================
+
 $servicePages = [
     'layanan',
     'layanan-tambah',
@@ -63,7 +72,6 @@ $servicePages = [
     'layanan-status'
 ];
 
-// Memproses manajemen layanan admin
 if (in_array($page, $servicePages, true)) {
 
     Auth::requireRole('admin');
@@ -105,7 +113,10 @@ if (in_array($page, $servicePages, true)) {
     exit;
 }
 
-// Daftar halaman dashboard berdasarkan peran
+// ==========================================
+// DASHBOARD BERDASARKAN PERAN
+// ==========================================
+
 $protectedRoutes = [
     'dashboard-pelanggan' => 'pelanggan',
     'dashboard-admin' => 'admin',
@@ -113,13 +124,14 @@ $protectedRoutes = [
     'dashboard-pemilik' => 'pemilik'
 ];
 
-// Memeriksa hak akses dashboard
 if (isset($protectedRoutes[$page])) {
     Auth::requireRole($protectedRoutes[$page]);
 }
 
-// Jika pengguna sudah login dan membuka halaman login,
-// arahkan kembali ke dashboard sesuai perannya.
+// ==========================================
+// REDIRECT JIKA SUDAH LOGIN
+// ==========================================
+
 if ($page === 'login' && Auth::user()) {
 
     $dashboardRoutes = [
@@ -137,12 +149,14 @@ if ($page === 'login' && Auth::user()) {
     }
 }
 
-// Daftar halaman layanan pelanggan
+// ==========================================
+// LAYANAN PELANGGAN
+// ==========================================
+
 $customerServicePages = [
     'customer-services'
 ];
 
-// Memproses halaman layanan pelanggan
 if (in_array($page, $customerServicePages, true)) {
 
     Auth::requireRole('pelanggan');
@@ -160,7 +174,10 @@ if (in_array($page, $customerServicePages, true)) {
     exit;
 }
 
-// Daftar halaman pemesanan pelanggan
+// ==========================================
+// PEMESANAN PELANGGAN
+// ==========================================
+
 $customerOrderActions = [
     'customer-order-create',
     'customer-order-store',
@@ -168,7 +185,6 @@ $customerOrderActions = [
     'customer-order-detail'
 ];
 
-// Memproses pemesanan pelanggan
 if (in_array($page, $customerOrderActions, true)) {
 
     Auth::requireRole('pelanggan');
@@ -189,6 +205,11 @@ if (in_array($page, $customerOrderActions, true)) {
             exit;
 
         case 'customer-order-store':
+
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                exit('Metode permintaan tidak diizinkan.');
+            }
 
             CustomerOrderController::store($pdo);
             exit;
@@ -215,12 +236,14 @@ if (in_array($page, $customerOrderActions, true)) {
     }
 }
 
-// Daftar halaman notifikasi pelanggan
+// ==========================================
+// NOTIFIKASI PELANGGAN
+// ==========================================
+
 $notificationActions = [
     'customer-notifications'
 ];
 
-// Memproses halaman notifikasi pelanggan
 if (in_array($page, $notificationActions, true)) {
 
     Auth::requireRole('pelanggan');
@@ -238,7 +261,10 @@ if (in_array($page, $notificationActions, true)) {
     exit;
 }
 
-// Daftar halaman manajemen pelanggan admin
+// ==========================================
+// MANAJEMEN PELANGGAN ADMIN
+// ==========================================
+
 $customerActions = [
     'admin-customers',
     'admin-customers-create',
@@ -249,7 +275,6 @@ $customerActions = [
     'admin-customers-delete'
 ];
 
-// Memproses manajemen pelanggan admin
 if (in_array($page, $customerActions, true)) {
 
     Auth::requireRole('admin');
@@ -260,30 +285,72 @@ if (in_array($page, $customerActions, true)) {
     switch ($page) {
 
         case 'admin-customers':
+
+            if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+                http_response_code(405);
+                exit('Metode permintaan tidak diizinkan.');
+            }
+
             CustomerController::index($pdo);
             break;
 
         case 'admin-customers-create':
+
+            if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+                http_response_code(405);
+                exit('Metode permintaan tidak diizinkan.');
+            }
+
             CustomerController::create();
             break;
 
         case 'admin-customers-edit':
+
+            if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+                http_response_code(405);
+                exit('Metode permintaan tidak diizinkan.');
+            }
+
             CustomerController::edit($pdo);
             break;
 
         case 'admin-customers-detail':
+
+            if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+                http_response_code(405);
+                exit('Metode permintaan tidak diizinkan.');
+            }
+
             CustomerController::detail($pdo);
             break;
 
         case 'admin-customers-store':
+
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                exit('Metode permintaan tidak diizinkan.');
+            }
+
             CustomerController::store($pdo);
             break;
 
         case 'admin-customers-update':
+
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                exit('Metode permintaan tidak diizinkan.');
+            }
+
             CustomerController::update($pdo);
             break;
 
         case 'admin-customers-delete':
+
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                exit('Metode permintaan tidak diizinkan.');
+            }
+
             CustomerController::delete($pdo);
             break;
     }
@@ -291,7 +358,10 @@ if (in_array($page, $customerActions, true)) {
     exit;
 }
 
-// Daftar halaman manajemen pesanan admin
+// ==========================================
+// MANAJEMEN PESANAN ADMIN
+// ==========================================
+
 $orderActions = [
     'admin-orders',
     'admin-orders-create',
@@ -299,7 +369,6 @@ $orderActions = [
     'admin-orders-detail'
 ];
 
-// Memproses manajemen pesanan admin
 if (in_array($page, $orderActions, true)) {
 
     Auth::requireRole('admin');
@@ -330,6 +399,12 @@ if (in_array($page, $orderActions, true)) {
             break;
 
         case 'admin-orders-store':
+
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                exit('Metode permintaan tidak diizinkan.');
+            }
+
             OrderController::store($pdo);
             break;
 
@@ -347,14 +422,16 @@ if (in_array($page, $orderActions, true)) {
     exit;
 }
 
-// Daftar halaman manajemen status pesanan petugas
+// ==========================================
+// MANAJEMEN PESANAN PETUGAS
+// ==========================================
+
 $staffOrderActions = [
     'staff-orders',
     'staff-order-detail',
     'staff-order-update'
 ];
 
-// Memproses manajemen status pesanan petugas
 if (in_array($page, $staffOrderActions, true)) {
 
     Auth::requireRole('petugas');
@@ -385,6 +462,12 @@ if (in_array($page, $staffOrderActions, true)) {
             break;
 
         case 'staff-order-update':
+
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                exit('Metode permintaan tidak diizinkan.');
+            }
+
             OrderStatusController::update($pdo);
             break;
     }
@@ -392,14 +475,16 @@ if (in_array($page, $staffOrderActions, true)) {
     exit;
 }
 
-// Daftar halaman manajemen pembayaran admin
+// ==========================================
+// MANAJEMEN PEMBAYARAN ADMIN
+// ==========================================
+
 $paymentActions = [
     'admin-payments',
     'admin-payment-search',
     'admin-payment-store'
 ];
 
-// Memproses manajemen pembayaran admin
 if (in_array($page, $paymentActions, true)) {
 
     Auth::requireRole('admin');
@@ -443,7 +528,10 @@ if (in_array($page, $paymentActions, true)) {
     exit;
 }
 
-// Daftar halaman komplain pelanggan, admin, dan pemilik
+// ==========================================
+// MANAJEMEN KOMPLAIN
+// ==========================================
+
 $complaintActions = [
     'customer-complaints',
     'customer-complaint-create',
@@ -454,10 +542,8 @@ $complaintActions = [
     'owner-complaints'
 ];
 
-// Memproses fitur komplain
 if (in_array($page, $complaintActions, true)) {
 
-    // Memeriksa hak akses berdasarkan halaman
     if (in_array($page, [
         'customer-complaints',
         'customer-complaint-create',
@@ -555,7 +641,10 @@ if (in_array($page, $complaintActions, true)) {
     exit;
 }
 
-// Daftar halaman laporan dan ringkasan pemilik
+// ==========================================
+// LAPORAN DAN DASHBOARD PEMILIK
+// ==========================================
+
 $reportActions = [
     'owner-reports',
     'owner-summary',
@@ -563,7 +652,6 @@ $reportActions = [
     'owner-history'
 ];
 
-// Memproses halaman pemilik
 if ($page === 'dashboard-pemilik' || in_array($page, $reportActions, true)) {
 
     Auth::requireRole('pemilik');
@@ -603,7 +691,10 @@ if ($page === 'dashboard-pemilik' || in_array($page, $reportActions, true)) {
     exit;
 }
 
-// Memeriksa ketersediaan route
+// ==========================================
+// MEMERIKSA KETERSEDIAAN ROUTE
+// ==========================================
+
 if (!array_key_exists($page, $routes)) {
 
     http_response_code(404);
@@ -627,5 +718,8 @@ if (!array_key_exists($page, $routes)) {
     exit;
 }
 
-// Memuat halaman
+// ==========================================
+// MEMUAT HALAMAN
+// ==========================================
+
 require $routes[$page];

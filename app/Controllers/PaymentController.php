@@ -16,26 +16,40 @@ class PaymentController
     }
 
     /**
-     * Mencari pesanan berdasarkan kode.
+     * Mencari pesanan berdasarkan nama pelanggan
+     * dan menampilkan detail pesanan yang dipilih.
      */
     public static function search(PDO $pdo): void
     {
-        $kodePesanan = trim($_GET['kode_pesanan'] ?? '');
+        $namaPelanggan = trim($_GET['nama_pelanggan'] ?? '');
+        $idPesanan = trim($_GET['id_pesanan'] ?? '');
 
+        $orders = [];
         $order = null;
         $payments = [];
 
-        if ($kodePesanan !== '') {
-            $order = Payment::getOrderByCode(
+        if ($namaPelanggan !== '') {
+            $orders = Payment::searchOrdersByCustomer(
                 $pdo,
-                $kodePesanan
+                $namaPelanggan
             );
+
+            if (empty($orders) && $idPesanan === '') {
+                $_SESSION['error'] = 'Pesanan dengan nama pelanggan tersebut tidak ditemukan.';
+            }
+        }
+
+        if ($idPesanan !== '') {
+            $order = Payment::getOrderById($pdo, $idPesanan);
 
             if ($order) {
                 $payments = Payment::getPaymentsByOrder(
                     $pdo,
-                    $order['id_pesanan']
+                    $idPesanan
                 );
+
+                // Mempertahankan nama pelanggan dari data pesanan.
+                $namaPelanggan = $order['nama_pelanggan'] ?? $namaPelanggan;
             } else {
                 $_SESSION['error'] = 'Pesanan tidak ditemukan.';
             }
@@ -45,7 +59,7 @@ class PaymentController
     }
 
     /**
-     * Memproses pembayaran.
+     * Memproses pembayaran pesanan.
      */
     public static function store(PDO $pdo): void
     {
@@ -54,30 +68,75 @@ class PaymentController
             exit;
         }
 
+        // Validasi CSRF.
+        $csrfToken = $_POST['csrf_token'] ?? '';
+
         if (
-            !isset($_POST['csrf_token']) ||
-            !hash_equals(
-                $_SESSION['csrf_token'] ?? '',
-                $_POST['csrf_token']
-            )
+            !is_string($csrfToken) ||
+            !isset($_SESSION['csrf_token']) ||
+            !hash_equals($_SESSION['csrf_token'], $csrfToken)
         ) {
             http_response_code(419);
             exit('Token CSRF tidak valid.');
         }
 
         $idPesanan = trim($_POST['id_pesanan'] ?? '');
+
+        $nominalInput = $_POST['nominal'] ?? '';
+
         $nominal = filter_var(
-            $_POST['nominal'] ?? null,
+            $nominalInput,
             FILTER_VALIDATE_FLOAT
         );
 
+        // Mengambil nama pelanggan dari data pesanan.
+        $namaPelanggan = '';
+        $order = null;
+
+        if ($idPesanan !== '') {
+            $order = Payment::getOrderById($pdo, $idPesanan);
+
+            if ($order) {
+                $namaPelanggan = $order['nama_pelanggan'] ?? '';
+            }
+        }
+
+        // Menyiapkan URL untuk kembali ke detail pesanan.
+        $redirectUrl = 'index.php?page=admin-payment-search';
+
+        $redirectParams = [];
+
+        if ($namaPelanggan !== '') {
+            $redirectParams['nama_pelanggan'] = $namaPelanggan;
+        }
+
+        if ($idPesanan !== '') {
+            $redirectParams['id_pesanan'] = $idPesanan;
+        }
+
+        if (!empty($redirectParams)) {
+            $redirectUrl .= '&' . http_build_query($redirectParams);
+        }
+
         try {
-            if ($idPesanan === '' || $nominal === false) {
+            // Validasi data pembayaran.
+            if (
+                $idPesanan === '' ||
+                $nominal === false ||
+                $nominal <= 0
+            ) {
                 throw new InvalidArgumentException(
-                    'Data pembayaran tidak valid.'
+                    'Nominal pembayaran harus lebih dari 0.'
                 );
             }
 
+            if (!$order) {
+                throw new InvalidArgumentException(
+                    'Pesanan tidak ditemukan.'
+                );
+            }
+
+            // Menyimpan pembayaran.
             Payment::create(
                 $pdo,
                 $idPesanan,
@@ -86,27 +145,17 @@ class PaymentController
 
             $_SESSION['success'] = 'Pembayaran berhasil dicatat.';
 
-            header(
-                'Location: index.php?page=admin-payment-search&kode_pesanan=' .
-                urlencode(
-                    Payment::getOrderCodeById($pdo, $idPesanan)
-                )
-            );
-            exit;
-
         } catch (InvalidArgumentException $e) {
             $_SESSION['error'] = $e->getMessage();
-
-            header('Location: index.php?page=admin-payments');
-            exit;
 
         } catch (Throwable $e) {
             error_log($e->getMessage());
 
             $_SESSION['error'] = 'Terjadi kesalahan saat menyimpan pembayaran.';
-
-            header('Location: index.php?page=admin-payments');
-            exit;
         }
+
+        // Kembali ke modal detail pesanan.
+        header('Location: ' . $redirectUrl);
+        exit;
     }
 }
